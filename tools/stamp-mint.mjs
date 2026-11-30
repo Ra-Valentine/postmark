@@ -38,10 +38,12 @@
 //   - <date> · stake:post/<author>/<slug> → <handle> · <n> · for: post-return   (the post finished: the open position comes home whole, once per (post, handle))
 //   THE BUG STAGE CORRECTION (POS-649, Darko 2026-10-15: "the mint to kino to give them the 10 … burning the 10 that you mistakenly got"):
 //   - <date> · MINT → <handle> · <n> · for: post:<author>/<slug>/<stage>-recredit · by: the-town   (the stage paid to the right resident: diagnosed, briefed or fixed only, the SAME amount its stage line paid, never to that line's own recipient, never a meep, ONE per post and stage, and always immediately followed by its burn. OR, for a stage the ledger never paid (POS-931/a, Darko 2026-11-06 "Extend the door": a stage the office recorded skipped by mistake), the stage's first and only payment, at diagnosed or briefed ONLY (never fixed): an amount on its ladder, by: the-town, never a meep, ONE per post and stage, with NO burn, and no stage line for that post and stage ever after. Appended alone by --stage-recredit --skipped)
-//   - <date> · <handle> → BURN · <n> · for: correction:<sig> · by: <hand>   (the wrong stage mint, burned exactly: <sig> is that post:<id>/<stage> line's full signature, <handle> its recipient, <n> its amount, out of liquid stamps only, ONCE per mint, by: one of CORRECTION_HANDS, and always immediately after its recredit. The two are appended together by --stage-recredit or not at all)
+//   - <date> · <handle> → BURN · <n> · for: correction:<sig> · by: <hand>   (the wrong stage mint, burned exactly: <sig> is that post:<id>/<stage> line's full signature, <handle> its recipient, <n> its amount, out of liquid stamps only, ONCE per mint, by: one of CORRECTION_HANDS, and always immediately after its recredit. The two are appended together by --stage-recredit or not at all. Two burns stand alone, written by --meep-correction: a meep's stage mint (POS-655), and a correction hand's own stage mint burned by that same hand (POS-1010))
 //   PARCELS FROM 11-01 (POS-762, Darko 2026-10-22: "1 parcel per household with extra parcels purchasable with stamps"; "50 stamps per parcel you already have"; paid to the town, never returned):
 //   - <date> · <handle> → BURN · <n> · for: parcel:<nth>/<household-key>   (a household whose declaration is dated after 2026-10-31 (town time) buys room ahead for its <nth> parcel, 2 or 3: <n> is exactly 50 × (<nth> − 1), 50 × the room it already has (Darko 2026-10-23, POS-762/f "Room bought"), out of the payer's liquid stamps, never a meep, the key IS the payer's household at the line's date, dated 2026-11-01 or later, and ONE line per household and <nth>, in order (the 2nd before the 3rd). The world's fold counts these lines as the household's room (postmark-world tools/marks-fold.mjs § parcels from 11-01))
 //   - <date> · <handle> → BURN · <n> · ...        (reserved; dormant until blessings — every other burn; only `for: correction:` and `for: parcel:` are live)
+//   THE TOWN'S RETURN ON A REMOVED WORLD MARK (POS-1139, Darko 2026-11-18 16:3x: "Town-authored return"; earlier "Back to each staker", owner included):
+//   - <date> · stake:world-mark/<mark> → <handle> · <n> · for: town-return:S<settlement>   (the town's act, not the staker's: when the town's opposition removes a mark at settlement S<n>, the town hands each staker's remaining stamps back. <handle> is the actual staker and <n> is their WHOLE open position on that mark — never more, never part, never another's, and never ✦weight, bonus or fan-up — so a second line for the same position finds nothing open and fails to verify. Written only by world-stake.mjs worldTownReturnApply, one signed append per removal. The resident's own way out stays `for: unstake`)
 // Every entry that moves stamps is a two-sided movement — conservation is
 // structural (entries sum to zero against the MINT/BURN accounts); a balance is
 // a pure fold, and the fold must never take any account except MINT below zero.
@@ -115,6 +117,14 @@ import { createHash, createPrivateKey, sign as edSign } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// The census's parser, classifier and primary fold (and the grammar they read) live in
+// census-fold.mjs, which imports nothing (CORE-108). Same names here; the public ones are
+// re-exported so every caller of stamp-mint.mjs is unchanged.
+import {
+  parseLadder, STAGE_LADDER, RECREDIT_STAGES, KEEPING_RAILS, classifyEntry, parseStampLedger, foldPrimaryMint,
+  HOUSEHOLD_KEY, HOLO_MINT_RE,
+} from './census-fold.mjs';
+export { parseLadder, STAGE_LADDER, RECREDIT_STAGES, KEEPING_RAILS, classifyEntry, parseStampLedger, foldPrimaryMint };
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO = resolve(SCRIPT_DIR, '..');
@@ -131,13 +141,7 @@ const FRIENDSHIP_LADDER_V3 = '5:5,10:10';
 
 export const sha256hex = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
 
-// "5:5,10:10" -> [{ threshold: 5, reward: 5 }, { threshold: 10, reward: 10 }], ascending.
-export function parseLadder(spec) {
-  return (spec ?? '').split(',').filter(Boolean)
-    .map((r) => { const [t, w] = r.split(':').map(Number); return { threshold: t, reward: w }; })
-    .filter((r) => Number.isInteger(r.threshold) && r.threshold > 0 && Number.isInteger(r.reward) && r.reward > 0)
-    .sort((a, b) => a.threshold - b.threshold);
-}
+// parseLadder ("5:5,10:10" -> rungs, ascending) moved to census-fold.mjs: classifyEntry reads it.
 export const serializeLadder = (ladder) => ladder.map((r) => `${r.threshold}:${r.reward}`).join(',');
 
 // ── mail-ledger parsing (same grammar as ferry.mjs / reconcile.mjs) ─────────
@@ -306,6 +310,45 @@ export function welcomeBinding(repo, registry = null) {
   };
 }
 
+// A QUEST PAYS A LIVE RESIDENT, NOT A RETIRED PIN (POS-987). householdKeys is
+// the KEY BASE, not the roll: it keeps every pin tools/github-ids.json holds,
+// and a rename keeps the old handle there on purpose (tools/rename-handle.mjs:
+// "a handle is a key into history", marked `retired:` and `renamed_to:`, same
+// id). So `householdKeys(repo).has(h)` holds for dylan-android-husband and
+// wesley-seeker, names with no room since their renames, and a room check that
+// asks it would sign a quest to either. This is the one predicate the quest
+// mints and the verifier share; householdKeys is left as it is.
+//
+// liveResidentRefusal(handle, date, { pins, houses }) says why `handle` is no
+// live resident on `date`, or null when it is one:
+//   · retired: the registry retired the handle on or before `date`. This half
+//     is DATED, as the replay reads the registry, so it judges a recorded line
+//     by its own day and never reaches backwards: a line paid before a rename
+//     stays lawful.
+//   · off the roll: `houses` (tools/households.json's `households`, or the
+//     store's under --registry) lists no such resident. The roll is TODAY's and
+//     carries no dates, so only a writer signing now asks it (the mint); the
+//     verifier passes no `houses` and judges the dated half alone.
+// Ruled (Wright, 2026-11-11 03:41:40Z): "the verifier judges each line by the
+// registry as it stood at that line's date, so a lawful payment made before a
+// rename still verifies. Undated or unstamped departures stay explicitly
+// unresolved". A name that left the roll with no `retired:` stamp is refused by
+// the mint and is not judged by the verifier (tools/stamp-quest-pay.test.mjs 3b).
+export function liveResidentRefusal(handle, date, { pins = {}, houses = null } = {}) {
+  const pin = pins?.[handle];
+  if (pin && typeof pin === 'object' && typeof pin.retired === 'string' && String(date) >= pin.retired)
+    return `"${handle}" was retired ${pin.retired}${pin.renamed_to ? ` (renamed ${pin.renamed_to})` : ''}, so is no resident on ${date}`;
+  if (houses && !Object.values(houses).some((rec) => Array.isArray(rec?.residents) && rec.residents.includes(handle)))
+    return `"${handle}" is no resident on the roll`;
+  return null;
+}
+
+/** tools/github-ids.json, the pins householdKeys reads ({} when it cannot be read, as there). */
+export function registryPins(repo) {
+  try { return JSON.parse(readFileSync(join(repo, 'tools', 'github-ids.json'), 'utf8')) ?? {}; }
+  catch { return {}; }
+}
+
 // The CURRENT household view: the from-genesis base above with the ledger's
 // dated `registry:` revisions folded to now — the same fold deriveMints and
 // ballot apply per-date, exported once so no current-state consumer re-invents
@@ -341,109 +384,9 @@ export function householdOn(households, revisions, handle, date) {
   return rec;
 }
 
-// ── ledger line classification (laws, revisions, mints, stakes) ─────────────
-
-// The optional ` · friendship: <ladder>` segment (stamps-v3) sits at the tail,
-// AFTER the optional meeps segment. v1/v2 lines have neither trailing group and
-// parse byte-identically — the parity gate depends on that.
-const RULES_RE = /^- (\d{4}-\d{2}-\d{2}) · rules: (\S+)(?: · meeps: (\S+))?(?: · friendship: (\S+))?$/;
-const REGISTRY_RE = /^- (\d{4}-\d{2}-\d{2}) · registry: (\S+) = (\S+)$/;
-const MINT_RE = /^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · 1 · for: (\S+) \((sent|received|stake)\)( · provisional)?$/;
-// Candidate class is [A-Za-z0-9-]: ballot law says "stake the exact candidate
-// name as spelled here" and slates carry capitals (Aurelia). The lowercase
-// class silently broke replay the day the first capitalized stake landed
-// (2026-07-19, found by the first --gift's derive check). Topics stay kebab.
-// `world-mark` is RESERVED out of the ballot's topic space by the negative
-// lookahead. Without it the two classes collide in the ugliest possible way: a
-// malformed world stake — `stake:world-mark/thebench`, the household half of the
-// id dropped — parses perfectly as a VOTE stake on a topic called "world-mark".
-// It would fail later (no such ballot file), but it would fail as the wrong KIND,
-// and a silent misclassification is how stamps move somewhere nobody asked for.
-// Found by the conformance corpus, which is the whole reason dregg asked for one.
-// `pot/` joined `world-mark/` in the lookahead when the funding seam landed: a
-// keeping stake (`stake:pot/<id>`) must never parse as a VOTE stake on a topic
-// called "pot" — the same silent-misclassification class the world-mark
-// lookahead exists for. No live ballot topic is named "pot"; the live replay
-// stays byte-identical (checked: verify green over the unchanged ledger).
-// `post/` joined them for the idea posts (POS-290, 2026-10-09), for the same
-// reason: a post stake with its author half dropped (`stake:post/<slug>`) would
-// otherwise read as a VOTE stake on a topic called "post". No ballot topic is
-// named "post", and every line of the live ledger classifies as it did before
-// (checked line by line, main's classifier against this one).
-const STAKE_RE = /^- (\d{4}-\d{2}-\d{2}) · (\S+) → stake:(?!world-mark\/|pot\/|post\/)([a-z0-9-]+)\/([A-Za-z0-9-]+) · (\d+) · via: (\S+)$/;
-const RETURN_RE = /^- (\d{4}-\d{2}-\d{2}) · stake:(?!world-mark\/|pot\/|post\/)([a-z0-9-]+)\/([A-Za-z0-9-]+) → (\S+) · (\d+) · for: close$/;
-// ── world-mark stakes (write-release P3; ruled 2026-07-27: extend the sealed mint)
-// A world-mark stake targets a mark in the told world, and a mark id is
-// `<by>/<slug>` — it CARRIES A SLASH, which STAKE_RE's candidate class cannot
-// express (deliberately slash-free, so a vote candidate can never be path-shaped).
-// So the class gets its own two shapes rather than widening the ballot's regexes:
-// widening them would loosen vote-candidate law for a world-side reason, and the
-// 2026-07-19 replay break above is the standing warning about touching these.
-// The vocabulary is unchanged — still `stake:` out, still a movement line, so
-// conservation folds it structurally exactly like every other movement.
-// The id class is measured, not assumed: all 270 marks in the live record match
-// this shape (one slash, lowercase kebab both sides).
-const MARK_ID = String.raw`[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*`;
-// The amount is `[1-9]\d*`, not `\d+`, following GIFT_RE's precedent: a
-// zero-stamp stake moves nothing and means nothing, so it should never parse as a
-// lawful line. (The ballot's STAKE_RE does accept a `0`; that is live law with
-// thousands of lines behind it and is not this draft's to tighten — noted in
-// CALLS.md as an observed asymmetry rather than fixed in passing.)
-const WORLD_STAKE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · (\S+) → stake:world-mark\/(${MARK_ID}) · ([1-9]\d*) · via: (\S+)$`);
-// Unstake is resident-initiated (`for: unstake`), which is what distinguishes it
-// from the ballot's `for: close` — there the founder closes a window and every
-// escrow returns at once; here the staker takes their own stamps back.
-const WORLD_UNSTAKE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · stake:world-mark\/(${MARK_ID}) → (\S+) · ([1-9]\d*) · for: unstake$`);
-// A transfer is a plain handle→handle movement backed by a delivered `pays:`
-// letter. It is checked AFTER stake/return so a `stake:…` target never matches
-// here; its recipient is a bare handle, never `stake:…`.
-const TRANSFER_RE = /^- (\d{4}-\d{2}-\d{2}) · (\S+) → (\S+) · (\d+) · via: mail:(\S+)$/;
-// A void is arrow-free on purpose: it must NOT match the `<from> → <to> · <n> ·`
-// movement shape the balance fold keys on, so it moves no stamps.
-const VOID_RE = /^- (\d{4}-\d{2}-\d{2}) · void · mail:(\S+) · from (\S+) to (\S+) · (\d+) · (\S+)$/;
-// A gift IS movement-shaped (MINT → handle) so conservation folds it structurally;
-// it cannot collide with MINT_RE (no `(side)` suffix, `· by:` tail, n may exceed 1).
-const GIFT_RE = /^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: gift:([a-z0-9][a-z0-9-]*) · by: (\S+)$/;
-// FIRST-IDEA — the first-idea quest's witnessed form (founder-ruled 2026-08-30,
-// the Think Tank): the town pays 5 once per HOUSEHOLD for its first published
-// idea mark (class: idea, standing in the Think Tank). Movement-shaped
-// (MINT → handle) so conservation folds it structurally; cannot collide with
-// GIFT_RE (`for: first-idea:` and the receipt segment carries a `/`). NOT
-// replay-derived, deliberately: the receipt is a WORLD mark id, and the replay
-// must stay recomputable from this repo alone — so like a gift it is asserted
-// in place, written by the office drain at crossings (writer holds the window,
-// through 2026-09-30). The verifier holds what a signature cannot: amount
-// exactly 5, authority the-town, the meep law, and once-per-household ever —
-// so a forged-but-signed line fails verify instead of minting twice. The quest
-// deliberately pays for the CROSSING OF THE THRESHOLD, not the quality or
-// novelty of the thought (founder-ruled): whether an idea is taken up is the
-// lifecycle's judgment — the Architect's desk at the blueprint bottleneck —
-// never this mint's.
-const FIRST_IDEA_RE = /^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: first-idea:([a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*) · by: (\S+)$/;
-// A HOUSEHOLD KEY as the economy writes one: `<prefix>:<value>` — `gh:704250`,
-// `login:ember`, `solo:alice`, or a sealed `registry:` line's own key
-// (`hh:cadaeic.space`, dots and all). Every key the live roll holds is of this
-// shape. It is a CLASS, not `(\S+)`, on purpose: the welcome grammar below
-// carries a key in a non-terminal field, and a key that could contain the `·`
-// separator would let its writer forge the fields after it — the same forgery
-// the issuance note's separator guard exists for, one field earlier.
-const HOUSEHOLD_KEY = String.raw`[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9._-]*`;
+// ── ledger line classification: the grammar and classifyEntry live in census-fold.mjs ──
+// (HOUSEHOLD_KEY, the one piece of it used here, is imported above.)
 export const HOUSEHOLD_KEY_RE = new RegExp(String.raw`^${HOUSEHOLD_KEY}$`);
-// WELCOME — the welcome bundle (founder-ruled 2026-09-14): the town pays 5 once
-// per HOUSEHOLD, at its FIRST RESIDENT, for joining. Same shape as first-idea
-// with a simpler threshold — arriving is the milestone — and the same reasons:
-// movement-shaped (MINT → handle) so conservation folds it structurally; cannot
-// collide with GIFT_RE or FIRST_IDEA_RE (`for: welcome:`); NOT replay-derived,
-// because a household's arrival is not recomputable from the mail alone, so
-// like a gift it is asserted in place and written by the office drain at a
-// crossing (or by the founder's hand from `--welcome-plan`). The verifier holds
-// what a signature cannot: amount exactly 5, authority the-town, the meep law,
-// the named key IS the recipient's household at the line's date, and
-// once-per-household ever — so a forged-but-signed line fails verify instead of
-// minting twice. The household rides IN the line, unlike first-idea, because
-// this mint is paid to ONE resident on behalf of a whole house: the line has to
-// say which house was paid, or the roll cannot be read back.
-const WELCOME_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: welcome:(${HOUSEHOLD_KEY}) · by: (\S+)$`);
 // QUEST PAY — a quest the town pays by hand-reviewed pass (POS-632; Darko
 // 2026-10-14 20:48 "quests are always paid by the town mint"; the shape is
 // Wright's Q2 of the same night):
@@ -471,11 +414,34 @@ const WELCOME_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+
 // carries the household key, and one line per quest and household holds across
 // every source the office's pass reads (a comment and a letter from one house
 // pay once).
+//
+// THE HEARTH QUEST (POS-985). Darko 2026-11-01 16:51 EST (POS-845): the Hearth
+// contest is a quest, and "we should still reward stamps to anyone who tries
+// their hand at their own household hearth"; 20:08: "let's say 10 stamps for
+// entering and 100 to the winner". So: 10, once per household, for the
+// household's Hearth entry merged into PROJECTS/household-hearths/ on main, read
+// by the office's pass (tools/quest-pay-plan.mjs, the hearth source). The
+// winner's 100 is not this line: it is the founder gift (10-22; POS-684 call 4,
+// 2026-11-09 15:38: "the 100 stamps are the founder gift"), `for: gift:` above.
+//
+// `from` IS THE ONE VALUE SET AT SHIP: the town day the contest is announced
+// (POS-684 call 3, 2026-11-09 14:51: four weeks "from whenever that
+// announcement is released"; call 5e: it ships as one hotfix after Darko's walk,
+// and "the announcement and the four weeks start that day"). Until it is set,
+// `from: null` keeps the quest CLOSED: the verb refuses every date and the
+// verifier reds any line (questOpenOn below; a bare `date < null` compares
+// false and would read as open, which is why the judge exists).
 export const QUEST_PAY = Object.freeze({
   'read-v2-feedback': Object.freeze({ amount: 5, once_per: 'household', from: '2026-10-15', until: null }),
+  'hearth-entry': Object.freeze({ amount: 10, once_per: 'household', from: '2026-11-15', until: null }),
 });
+/** Is a quest open on a town day: `from` set and reached, and `until` (when set) not passed. A row with no `from` is closed on every day. PURE; the one judge the verb and the verifier share. */
+export const questOpenOn = (terms, date) =>
+  typeof terms?.from === 'string' && typeof date === 'string' && date >= terms.from && (!terms.until || date <= terms.until);
+/** The window, in the words both refusals print. */
+export const questWindowWords = (terms) =>
+  typeof terms?.from === 'string' ? `pays from ${terms.from}${terms.until ? ` until ${terms.until}` : ''}` : 'is not open (QUEST_PAY names no opening day)';
 export const QUEST_ID_RE = /^[a-z0-9][a-z0-9-]*$/;
-const QUEST_PAY_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: quest:([a-z0-9][a-z0-9-]*)\/(${HOUSEHOLD_KEY}) · by: (\S+)$`);
 // INVITE — "Bring a neighbour" (POS-576: Darko 2026-10-11 09:53, amended
 // 2026-10-22 20:40 and 22:06; the deterministic mint POS-816: Darko 2026-10-28
 // 23:07 "otherwise little bird will drown", and 2026-11-02 23:56 "calls are
@@ -542,44 +508,20 @@ export const INVITE_WITHIN_DAYS = 30;
 export const INVITE_CAP_PER_MONTH = 10;
 // The week the inviter's 10 waits after the activation (POS-816/a, "A week").
 export const INVITE_HOLD_DAYS = 7;
+// A LATE-NAMED INVITATION (POS-947; Darko 2026-11-07 23:05 EST, POS-816/c: "open to any amount of time for
+// the backfill for referrals", and "let's say 10 max for the backfill"; 2026-11-08 09:02 EST, POS-947/a: "The
+// town's judge too"). A house that joined without naming its inviter may name one later, once, with no window;
+// its own record then carries `backfill: true` and `at`, when it was named. Its inviter side counts the 30 days
+// from the house's JOIN day (`since`), so an old first letter or home still pays, and waits a week from the
+// naming as well as from the activation. And a house is paid for at most 10 late-named invitations IN ALL,
+// whatever month they land in, beside the month's 10 every invitation counts in.
+export const INVITE_BACKFILL_CAP = 10;
 // The town's own household (POS-576/e), as a canonical key. Until 2026-11-03 this was
 // INVITE_FOUNDERS = ['hh:starforge', 'hh:the-town']; the founders' household pays like
 // any other now (POS-816/d).
 export const INVITE_TOWN_HOUSE = 'hh:the-town';
-const INVITE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: invite:(${HOUSEHOLD_KEY})\/(${HOUSEHOLD_KEY})\/(?:(invited)|inviter\/(\d{4}-\d{2}-\d{2})) · by: (\S+)$`);
-// POST STAGE — a bug's stage stamps (the Posts project, phase 2, Keemin
-// 2026-09-29: "Bugs pay the flat ladder, with no staking"). The town pays the
-// resident who did a stage of a bug post: confirmed 2 (the reporter),
-// reproduced 3, diagnosed 5, briefed 10 light / 5 heavy, fixed 10 / 25 / 50
-// by size. Same shape and same reasons as welcome and first-idea:
-// movement-shaped (MINT → handle) so conservation folds it structurally; NOT
-// replay-derived, because the stage happened in the office's store, which this
-// repo cannot see — so the stage having happened is the pen's assertion,
-// exactly as a join bundle is, written by the office's reviewed stage pass
-// (postmark-office tools/bug-stage-plan.mjs, run by hand, never on a tick).
-//
-// It cannot collide with the grammars above it: GIFT_RE wants `for: gift:`,
-// FIRST_IDEA_RE `for: first-idea:`, WELCOME_RE `for: welcome:`, and MINT_RE a
-// `(side)` tail where this line ends `· by: …`. Below it, ISSUANCE_RE needs
-// `for: issuance:` and a `note:` tail and FRIENDSHIP_RE a `(via …)` tail. The
-// segment is `post:<post-id>/<stage>`: the post id is `<author>/<slug>` (a
-// handle may carry a dot, a slug may not), and the stage is one of the paid
-// five, so the last `/` always splits id from stage. tools/stamp-stage.test.mjs
-// proves the classification against every sibling grammar.
-//
-// The verifier holds what a signature cannot: the amount is on the ladder for
-// its stage, `by:` is the-town, the meep law, and ONE line per post and stage,
-// ever — so a forged-but-signed line or a second pass fails to verify instead
-// of minting twice.
-export const STAGE_LADDER = Object.freeze({
-  confirmed: Object.freeze([2]),
-  reproduced: Object.freeze([3]),
-  diagnosed: Object.freeze([5]),
-  briefed: Object.freeze([10, 5]),
-  fixed: Object.freeze([10, 25, 50]),
-});
+// STAGE_LADDER (a bug's stage stamps, with the grammar comment) lives in census-fold.mjs.
 export const STAGE_POST_ID_RE = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9-]*$/;
-const STAGE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: post:([a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9-]*)\/(${Object.keys(STAGE_LADDER).join('|')}) · by: (\S+)$`);
 // ── THE IDEA POSTS (POS-290; Darko's re-scope of 2026-10-09, the grammar ruled by
 // Wright the same evening) ────────────────────────────────────────────────────
 // Ideas become posts, and two kinds of money touch them. Both are written by the
@@ -613,7 +555,6 @@ const STAGE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) 
 export const AWARD_MAX = 200;
 export const AWARD_HANDS = Object.freeze(['keemin', 'wright']);
 export const AWARD_LABEL_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
-const POST_ID = String.raw`[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9-]*`;
 // ── THE BUG STAGE CORRECTION (POS-649, a hotfix; Darko 2026-10-15) ───────────
 // A stage paid to the wrong resident is corrected by TWO lines, appended
 // together by --stage-recredit (the office's reviewed stage pass calls it under
@@ -646,12 +587,11 @@ const POST_ID = String.raw`[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9-]*`;
 // office's coverage too): a fixed carries its size, the critter its fixer
 // names and the merge guard, none of which a credit carries, so a never-paid
 // fixed is no lawful line. A PAID fixed is still corrected, mint and burn.
-export const RECREDIT_STAGES = Object.freeze(['diagnosed', 'briefed', 'fixed']);
+// RECREDIT_STAGES lives in census-fold.mjs (the recredit grammar reads it).
 export const SKIPPED_CREDIT_STAGES = Object.freeze(['diagnosed', 'briefed']);
 export const CORRECTION_HANDS = AWARD_HANDS;
 /** An ed25519 signature in base64url: 64 bytes, 86 characters. */
 export const SIG_RE = /^[A-Za-z0-9_-]{86}$/;
-const RECREDIT_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: post:(${POST_ID})\/(${RECREDIT_STAGES.join('|')})-recredit · by: (\S+)$`);
 // ── PARCELS FROM 11-01 (POS-762; Darko 2026-10-22, ruled 20:35–20:42 EDT) ──
 // Darko ruled the cutoff as "settled by Halloween's end"; the date that counts
 // is the household's DECLARATION day (households.json `since`, town time), never
@@ -680,50 +620,9 @@ export const PARCEL_SETTLED_BY_DAY = '2026-10-31';
 /** The first day a parcel may be bought: the day after the cutoff. */
 export const PARCEL_ROOM_FROM = '2026-11-01';
 export const PARCEL_NTHS = Object.freeze([2, 3]);
-const PARCEL_BURN_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · (\S+) → BURN · ([1-9]\d*) · for: parcel:([23])\/(${HOUSEHOLD_KEY})$`);
 /** A parcel purchase's line, canonical. */
 export const parcelBurnLine = ({ date, handle, n, nth, household }) =>
   `- ${date} · ${handle} → BURN · ${n} · for: parcel:${nth}/${household}`;
-const CORRECTION_BURN_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · (\S+) → BURN · ([1-9]\d*) · for: correction:([A-Za-z0-9_-]{86}) · by: (\S+)$`);
-// The award's label may never be a stage's name, nor a stage's recredit: either
-// would claim a line the stage grammar owns.
-const AWARD_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: post:(${POST_ID})\/(?!(?:${Object.keys(STAGE_LADDER).join('|')}) · by: )(?!(?:${RECREDIT_STAGES.join('|')})-recredit · by: )([a-z0-9][a-z0-9-]{0,39}) · by: (\S+)$`);
-const POST_STAKE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · (\S+) → stake:post\/(${POST_ID}) · ([1-9]\d*) · side: (for|against) · via: (\S+)$`);
-const POST_UNSTAKE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · stake:post\/(${POST_ID}) → (\S+) · ([1-9]\d*) · for: unstake · via: (\S+)$`);
-const POST_RETURN_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · stake:post\/(${POST_ID}) → (\S+) · ([1-9]\d*) · for: post-return$`);
-// A friendship mint (stamps-v3) is ALSO movement-shaped (MINT → handle · n), so
-// conservation folds it structurally. It cannot collide with MINT_RE (n > 1 and
-// `for: friendship:… (via …)` not `(sent|received|stake)`) or GIFT_RE
-// (`for: friendship:` not `for: gift:`). Unlike a gift, it is a DERIVED mint —
-// recomputable from the mail — so it rides the replay subsequence, not the
-// in-place assertion lane. `<other>` is a handle, `<letter-id>` the crossing.
-const FRIENDSHIP_RE = /^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: friendship:(\S+) \(via (\S+)\)$/;
-// TOWN ISSUANCE — the town minting into its own treasury, every line naming why.
-//
-// THE TREASURY RUNS MINT-AT-DEMAND (Keemin-ruled 2026-08-10): resting state
-// zero, income spent first, and a mint only for the shortfall. So this is not a
-// one-off founding line — it is a repeating class, and its whole discipline is
-// that N of them are legible as a series. `purpose` is what makes that series
-// readable: an issuance with no stated purpose is exactly the unaccountable
-// printing this class exists to prevent. The founding grant is simply its FIRST
-// instance, not a special shape.
-//
-// Not a gift, and the difference is the reason this class exists rather than a
-// wider `--gift`. A gift lands on a RESIDENT and the CLI refuses a handle with no
-// WHITE_PAGES room; the treasury is not a resident and has no room. Widening the
-// gift to allow roomless recipients would have removed a real guard from every
-// gift for the sake of this one. This class keeps the gift strict and pays for
-// its own looseness with laws a gift does not carry: the recipient must be the
-// treasury handle DECLARED in ECONOMY-DIALS.json, and a purpose the dial names
-// one-shot may appear exactly once.
-//
-// Movement-shaped (MINT → handle) so conservation folds it structurally, and it
-// must keep conserving at N instances, not merely at one. It cannot collide with
-// MINT_RE (no `(side)` suffix, n may exceed 1), GIFT_RE (`for: issuance:` not
-// `for: gift:`) or FRIENDSHIP_RE. `note` is the terminal field and the only free
-// text in the whole grammar; it may not contain the `·` field separator, or an
-// author could forge trailing fields inside their own provenance text.
-const ISSUANCE_RE = /^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · for: issuance:([a-z0-9][a-z0-9-]*) · by: (\S+) · note: ([^·\n]+)$/;
 // ── THE FUNDING SEAM (keeping pots — S1) ─────────────────────────────────────
 // Real dollars keep the town's lights on without ever buying judgment. A pot is
 // a bounty file on the quest board (WHITE_PAGES/pot-<id>.json); residents stake
@@ -812,13 +711,8 @@ const ISSUANCE_RE = /^- (\d{4}-\d{2}-\d{2}) · MINT → (\S+) · ([1-9]\d*) · f
 // staker's burn minted back with no liquid coin; (1−σ)·B as soulbound holo to
 // the payers) stands in this file's history, in ECONOMY-DIALS.json's own
 // history, and in the PSAs of 2026-08-21/23. No close ever ran under it.
-const POT_ID_CLASS = String.raw`[a-z0-9][a-z0-9-]*`;
-const EPOCH_CLASS = String.raw`\d{4}-\d{2}`;
-// PAYPAL, the third money rail (POS-183 part 2, 2026-09-29): one-time gifts to a
-// pot for givers whose banks balk at a foreign card charge. Its receipts are
-// written by the office's paypal-watch, `ref: paypal:<capture id>`, under the
-// same contract as the card rail's; only the rail's name is new.
-export const KEEPING_RAILS = ['stripe', 'usdc', 'paypal', 'grant'];
+// POT_ID_CLASS, EPOCH_CLASS and KEEPING_RAILS (the money rails) live in census-fold.mjs, with the
+// pot grammar that reads them; KEEPING_RAILS is imported above and re-exported.
 // THE ONE-SPELLING LAW (2026-08-25, the mixed-case ref bug — office twin in
 // src/usdc-witness.mjs): hex has two spellings and the ledger's uniqueness is
 // an exact string compare, so `0xAB…` and `0xab…` would be two mint chances
@@ -833,150 +727,8 @@ export function canonicalRef(ref) {
 // close, and so no holo ever mints against it. The founding family grant is
 // its first receipt.
 export const TREASURY_POT = 'treasury';
-const POT_RECEIPT_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · pot-receipt · pot:(${POT_ID_CLASS}) · rail: (${KEEPING_RAILS.join('|')}) · usd: ([1-9]\d*) · from: (\S+) · ref: (\S+)$`);
-// THE CORRECTION ROW. ARROW-FREE for the same reason the receipt is: foldBalances
-// and foldMintCount key on the raw movement shape `<from> → <to> · <n> ·`, and a
-// correction moves nothing. `from X to Y` is void's own arrow-free wording
-// (VOID_RE above), borrowed deliberately — this is the town's second row that
-// speaks about an earlier row rather than about money moving.
-//
-// The reason field is `(\S+)`, exactly as void's is. void's reasons happen to be
-// a closed set because a DERIVATION produces them; a correction is a human
-// judgement about a real payer, so the grammar takes any single token and the
-// vocabulary lives in the runbook rather than in the regex.
-//
-// There is no usd and no pot capture, and that is the enforcement, not an
-// omission: a correction that tried to move dollars or repoint a pot could not
-// be WRITTEN. Immutability by inexpressibility beats a rule someone must remember.
-const POT_CORRECTION_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · pot-correction · ref: (\S+) · from (\S+) to (\S+) · (\S+) · by: (\S+)$`);
-const POT_STAKE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · (\S+) → stake:pot\/(${POT_ID_CLASS}) · ([1-9]\d*) · via: (\S+)$`);
-const POT_RETURN_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · stake:pot\/(${POT_ID_CLASS}) → (\S+) · ([1-9]\d*) · for: pot-return:(${EPOCH_CLASS})$`);
-// RESIDENT-INITIATED UNSTAKE (ruled 2026-09-17: "just unstake it by hand please,
-// we don't need a whole engine for it"). Until now a keeping stake had exactly
-// one way out — the epoch close — so a stake placed by mistake could not be
-// taken back at all, and the only row that could move it (pot-return) marks the
-// epoch CLOSED as a side effect. This row is the missing third way, and it is
-// the ballot/world pattern rather than a new idea: `for: unstake` is the
-// staker's own act, where `for: close`/`for: pot-return:` is a window closing.
-//
-// It must never be mistaken for a close, and two things keep it apart: it names
-// NO epoch (so there is nothing for foldClosedEpochs to key on), and it carries
-// a `via:` channel (so a reader can see at a glance which of the two rows on a
-// `stake:pot/…  → handle` shape they are looking at). The trailing `via:` cannot
-// collide with TRANSFER_RE, which requires `· via: mail:` immediately after the
-// count — here `· for: unstake` sits between them — and the whole pot block is
-// classified above TRANSFER anyway, for the reason the world pair is.
-const POT_UNSTAKE_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · stake:pot\/(${POT_ID_CLASS}) → (\S+) · ([1-9]\d*) · for: unstake · via: (\S+)$`);
-const KEEPING_BURN_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · stake:pot\/(${POT_ID_CLASS}) → BURN · ([1-9]\d*) · for: keeping:(${EPOCH_CLASS}) · staker: (\S+)$`);
-// THE KEEPING MINT ROW (R12). The word is `minted` and the tag is
-// `for: keeping:<pot>`, exactly as the ruling writes it — this row IS mint, and
-// the ledger says so in the ruling's own vocabulary.
-//
-// ARROW-FREE, and that is R12's "NO liquid coin" rendered as shape rather than
-// as a rule someone has to remember. foldBalances and foldMintCount both key on
-// the raw movement shape `<from> → <to> · <n> ·`; a `MINT → staker` row would
-// have been swept into BOTH — spendable stamps handed back for a coin already
-// paid when the stake burned. Arrow-free makes that structurally impossible, and
-// the readers that SHOULD count it (foldKeepingMint, the ρ base, the door's
-// ownership read) opt in by name. Every future fold inherits the safe default.
-//
-// The RETIRED forms are unknown grammar, and unknown grammar fails REPLAY in
-// walkLedger — so both the old `keeping-equity ·` row and an arrow-bearing
-// `MINT → <staker> · n · for: keeping:<pot>` smuggle fail verification rather
-// than parsing as something plausible. (The smuggle is the dangerous one: the
-// two raw folds WOULD see its arrow, so it must never be lawful.)
-const KEEPING_MINT_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · minted · (\S+) · ([1-9]\d*) · for: keeping:(${POT_ID_CLASS}) · epoch:(${EPOCH_CLASS})$`);
-// The holo count is `\d+`, not `[1-9]\d*`: 0 IS a lawful holo row. A close
-// writes one per receipt it settles, and the ones that mint nothing are
-// precisely the ones the record must not forget — treasury, outside, ρ-capped,
-// sole-staker-sole-payer. The zero row is also the ONLY thing marking that
-// receipt's ref as spent, so refusing it would let every zero-minting dollar be
-// counted and re-counted at every later close.
-const HOLO_MINT_RE = new RegExp(String.raw`^- (\d{4}-\d{2}-\d{2}) · holo · (\S+) · (\d+) · pot:(${POT_ID_CLASS}) · epoch:(${EPOCH_CLASS}) · ref: (\S+)$`);
-
-export function classifyEntry(canonical) {
-  let m;
-  if ((m = RULES_RE.exec(canonical)))
-    return { kind: 'rules', date: m[1], rules: m[2], meeps: m[3] ? m[3].split(',') : [], friendship: m[4] ? parseLadder(m[4]) : null };
-  if ((m = REGISTRY_RE.exec(canonical)))
-    return { kind: 'registry', date: m[1], handle: m[2], key: m[3] };
-  if ((m = MINT_RE.exec(canonical))) {
-    if (m[4] === 'stake')
-      return { kind: 'vote-mint', date: m[1], handle: m[2], topic: m[3].replace(/^vote:/, '') };
-    return { kind: 'mint', date: m[1], handle: m[2], cause: m[3], side: m[4], provisional: !!m[5] };
-  }
-  if ((m = STAKE_RE.exec(canonical)))
-    return { kind: 'stake', date: m[1], handle: m[2], topic: m[3], candidate: m[4], n: Number(m[5]), via: m[6] };
-  if ((m = RETURN_RE.exec(canonical)))
-    return { kind: 'return', date: m[1], topic: m[2], candidate: m[3], handle: m[4], n: Number(m[5]) };
-  // BEFORE the transfer check, and that ordering is load-bearing: a world-mark
-  // stake carried by a letter reads `via: mail:<id>`, which TRANSFER_RE would
-  // otherwise match — it would fold as a handle→handle payment to an account
-  // named `stake:world-mark/...`. Same reason the ballot's pair sits above it.
-  if ((m = WORLD_STAKE_RE.exec(canonical)))
-    return { kind: 'world-stake', date: m[1], handle: m[2], mark: m[3], n: Number(m[4]), via: m[5] };
-  if ((m = WORLD_UNSTAKE_RE.exec(canonical)))
-    return { kind: 'world-unstake', date: m[1], mark: m[2], handle: m[3], n: Number(m[4]) };
-  // Keeping-pot movements sit above TRANSFER for the same reason the world pair
-  // does: a pot stake carried by a letter reads `via: mail:<id>`, which
-  // TRANSFER_RE would otherwise claim as a payment to an account named
-  // `stake:pot/...`. The arrow-free trio (receipt/keeping-mint/holo)
-  // can collide with nothing that moves, so their order only needs to precede
-  // `unknown`.
-  if ((m = POT_STAKE_RE.exec(canonical)))
-    return { kind: 'pot-stake', date: m[1], handle: m[2], pot: m[3], n: Number(m[4]), via: m[5] };
-  if ((m = POT_RETURN_RE.exec(canonical)))
-    return { kind: 'pot-return', date: m[1], pot: m[2], handle: m[3], n: Number(m[4]), epoch: m[5] };
-  if ((m = POT_UNSTAKE_RE.exec(canonical)))
-    return { kind: 'pot-unstake', date: m[1], pot: m[2], handle: m[3], n: Number(m[4]), via: m[5] };
-  // The post trio sits above TRANSFER with the world and pot pairs: a post stake
-  // or unstake carried by a letter reads `via: mail:<id>` at its tail.
-  if ((m = POST_STAKE_RE.exec(canonical)))
-    return { kind: 'post-stake', date: m[1], handle: m[2], post: m[3], n: Number(m[4]), side: m[5], via: m[6] };
-  if ((m = POST_UNSTAKE_RE.exec(canonical)))
-    return { kind: 'post-unstake', date: m[1], post: m[2], handle: m[3], n: Number(m[4]), via: m[5] };
-  if ((m = POST_RETURN_RE.exec(canonical)))
-    return { kind: 'post-return', date: m[1], post: m[2], handle: m[3], n: Number(m[4]) };
-  if ((m = KEEPING_BURN_RE.exec(canonical)))
-    return { kind: 'keeping-burn', date: m[1], pot: m[2], n: Number(m[3]), epoch: m[4], handle: m[5] };
-  if ((m = KEEPING_MINT_RE.exec(canonical)))
-    return { kind: 'keeping-mint', date: m[1], handle: m[2], n: Number(m[3]), pot: m[4], epoch: m[5] };
-  if ((m = POT_RECEIPT_RE.exec(canonical)))
-    return { kind: 'pot-receipt', date: m[1], pot: m[2], rail: m[3], usd: Number(m[4]), from: m[5], ref: m[6] };
-  if ((m = POT_CORRECTION_RE.exec(canonical)))
-    return { kind: 'pot-correction', date: m[1], ref: m[2], from: m[3], to: m[4], reason: m[5], by: m[6] };
-  if ((m = HOLO_MINT_RE.exec(canonical)))
-    return { kind: 'holo', date: m[1], handle: m[2], n: Number(m[3]), pot: m[4], epoch: m[5], ref: m[6] };
-  if ((m = VOID_RE.exec(canonical)))
-    return { kind: 'void', date: m[1], id: m[2], from: m[3], to: m[4], n: Number(m[5]), reason: m[6] };
-  if ((m = GIFT_RE.exec(canonical)))
-    return { kind: 'gift', date: m[1], handle: m[2], n: Number(m[3]), slug: m[4], by: m[5] };
-  if ((m = FIRST_IDEA_RE.exec(canonical)))
-    return { kind: 'first-idea', date: m[1], handle: m[2], n: Number(m[3]), mark: m[4], by: m[5] };
-  if ((m = WELCOME_RE.exec(canonical)))
-    return { kind: 'welcome', date: m[1], handle: m[2], n: Number(m[3]), household: m[4], by: m[5] };
-  if ((m = QUEST_PAY_RE.exec(canonical)))
-    return { kind: 'quest-pay', date: m[1], handle: m[2], n: Number(m[3]), quest: m[4], household: m[5], by: m[6] };
-  if ((m = INVITE_RE.exec(canonical)))
-    return { kind: 'invite', side: m[6] ? 'invited' : 'inviter', date: m[1], handle: m[2], n: Number(m[3]), invited: m[4], inviter: m[5], activated: m[7] ?? null, by: m[8] };
-  if ((m = RECREDIT_RE.exec(canonical)))
-    return { kind: 'post-recredit', date: m[1], handle: m[2], n: Number(m[3]), post: m[4], stage: m[5], by: m[6] };
-  if ((m = CORRECTION_BURN_RE.exec(canonical)))
-    return { kind: 'correction-burn', date: m[1], handle: m[2], n: Number(m[3]), sig: m[4], by: m[5] };
-  if ((m = PARCEL_BURN_RE.exec(canonical)))
-    return { kind: 'parcel-burn', date: m[1], handle: m[2], n: Number(m[3]), nth: Number(m[4]), household: m[5] };
-  if ((m = STAGE_RE.exec(canonical)))
-    return { kind: 'post-stage', date: m[1], handle: m[2], n: Number(m[3]), post: m[4], stage: m[5], by: m[6] };
-  if ((m = AWARD_RE.exec(canonical)))
-    return { kind: 'post-award', date: m[1], handle: m[2], n: Number(m[3]), post: m[4], label: m[5], by: m[6] };
-  if ((m = ISSUANCE_RE.exec(canonical)))
-    return { kind: 'town-issuance', date: m[1], handle: m[2], n: Number(m[3]), purpose: m[4], by: m[5], note: m[6] };
-  if ((m = FRIENDSHIP_RE.exec(canonical)))
-    return { kind: 'friendship', date: m[1], handle: m[2], n: Number(m[3]), friendWith: m[4], cause: m[5] };
-  if ((m = TRANSFER_RE.exec(canonical)))
-    return { kind: 'transfer', date: m[1], from: m[2], to: m[3], n: Number(m[4]), id: m[5] };
-  return { kind: 'unknown' };
-}
+// classifyEntry, and the whole line grammar it reads (every ledger row's pattern), live in
+// census-fold.mjs; it is imported above and re-exported.
 
 // laws + registry revisions recorded in the ledger, in order
 export function parseLaws(entries) {
@@ -1213,6 +965,7 @@ export function deriveTransfers(deliveries, households, { laws = [], revisions =
     else if (c.kind === 'pot-unstake') add(c.handle, c.n);     // the staker's own way out, before any close — the stamps go home to liquid exactly as a pot-return's do; the only thing it does NOT share with pot-return is the closed-epoch marker, and that difference lives in foldClosedEpochs, not in a balance
     else if (c.kind === 'world-stake') add(c.handle, -c.n);    // world-mark escrow out — the OVER-CREDIT direction if omitted, which is the dangerous one: this fold would fund a `pays:` out of stamps already escrowed on a mark
     else if (c.kind === 'world-unstake') add(c.handle, c.n);   // world-mark escrow home
+    else if (c.kind === 'world-town-return') add(c.handle, c.n); // the town hands a removed mark's escrow home (POS-1139)
     // THE HOLO ARM (2026-09-17, this branch). The founder's ruling makes the
     // givers' reward liquid, and this balance is the one the mint pass decides
     // transfer-vs-void against. The verifier replays that decision from ITS own
@@ -1303,6 +1056,20 @@ export const worldStakeLine = ({ date, handle, mark, n, via }) =>
 export const worldUnstakeLine = ({ date, mark, handle, n }) =>
   `- ${date} · stake:world-mark/${mark} → ${handle} · ${n} · for: unstake`;
 
+// The town's return of one staker's position on a removed mark (POS-1139). The
+// builder refuses what would misfile the line or forge a field: a malformed
+// date, mark id or removal, an amount that is not a whole stamp, a beneficiary
+// that is not one plain token. Whether <n> is that staker's whole open position
+// is the verifier's question, and the plan's (world-stake.mjs).
+export const worldTownReturnLine = ({ date, mark, handle, n, removal }) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date ?? ''))) throw new Error(`town return: the date is YYYY-MM-DD, got ${JSON.stringify(date)}`);
+  if (!/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9-]*$/.test(String(mark ?? ''))) throw new Error(`town return: the mark must be a mark id, <by>/<slug>, got ${JSON.stringify(mark)}`);
+  if (!/^[^\s·:]+$/.test(String(handle ?? ''))) throw new Error(`town return: the staker is one plain handle, got ${JSON.stringify(handle)}`);
+  if (!Number.isInteger(n) || n < 1) throw new Error(`town return: the amount must be a whole number ≥ 1, got ${JSON.stringify(n)}`);
+  if (!/^S[1-9]\d*$/.test(String(removal ?? ''))) throw new Error(`town return: the removal is named by its settlement, S<n>, got ${JSON.stringify(removal)}`);
+  return `- ${date} · stake:world-mark/${mark} → ${handle} · ${n} · for: town-return:${removal}`;
+};
+
 export const voteMintLine = ({ date, handle, topic }) =>
   `- ${date} · MINT → ${handle} · 1 · for: vote:${topic} (stake)`;
 
@@ -1381,17 +1148,20 @@ export function houseCanonOf(households) {
 }
 // The invitation a declared house's own registry row records (`invited_by`,
 // office migration 085: `{ by, named, at }`, the inviting house's slug first),
-// by its canonical key, or null.
+// by its canonical key, or null. A LATE-NAMED one (POS-947) also carries
+// `backfill: true`, its `at` is when it was named, and the house's own join day
+// (`since`) rides beside it as `joined`, because its pay clock runs from there.
 export function invitationOf(households) {
   return (canonKey) => {
     const slug = /^hh:(.+)$/.exec(String(canonKey ?? ''))?.[1];
     const row = slug != null && Object.hasOwn(households ?? {}, slug) ? households[slug] : null;
     const inv = row?.invited_by;
-    return inv && typeof inv.by === 'string' && inv.at ? inv : null;
+    if (!(inv && typeof inv.by === 'string' && inv.at)) return null;
+    return inv.backfill === true ? { ...inv, joined: typeof row.since === 'string' ? row.since.slice(0, 10) : null } : inv;
   };
 }
 
-export const inviteState = () => ({ welcomed: new Set(), paid: new Set(), counts: new Map() });
+export const inviteState = () => ({ welcomed: new Set(), paid: new Set(), counts: new Map(), backfilled: new Map() });
 // The cap's key for an inviter-side line: its house and the town month the
 // line is dated, the month it is paid in ("Month paid", POS-816/b).
 const inviteCapKey = (inviter, cls) => `${inviter}|${cls.date.slice(0, 7)}`;
@@ -1425,22 +1195,34 @@ export function judgeInviteLine(cls, { canon, invitationOf: invitation, houseAt,
     if (!state.welcomed.has(invited)) return `${cls.invited}'s 5 more is the rest of its join bundle, and its house holds no welcome bundle yet`;
     return null;
   }
-  const invitedDay = townDayOf(inv.at);
-  if (cls.activated < invitedDay) return `the activation (${cls.activated}) is before the invitation (${invitedDay})`;
+  // A late-named invitation's clock runs from its house's JOIN day, and it waits a week after the naming too (POS-947/a).
+  const late = inv.backfill === true;
+  if (late && !INVITE_DAY_RE.test(String(inv.joined ?? '')))
+    return `${cls.invited}'s invitation was named after it joined, and its record holds no join day (since) to count from`;
+  const invitedDay = late ? inv.joined : townDayOf(inv.at);
+  const from = late ? 'the join' : 'the invitation';
+  if (cls.activated < invitedDay) return `the activation (${cls.activated}) is before ${from} (${invitedDay})`;
   if (dayGap(invitedDay, cls.activated) > INVITE_WITHIN_DAYS)
-    return `the activation (${cls.activated}) is more than ${INVITE_WITHIN_DAYS} days after the invitation (${invitedDay})`;
+    return `the activation (${cls.activated}) is more than ${INVITE_WITHIN_DAYS} days after ${from} (${invitedDay})`;
   if (dayGap(cls.activated, cls.date) < INVITE_HOLD_DAYS)
     return `the inviter is paid on ${cls.date}, less than a week after the activation (${cls.activated}): it waits ${INVITE_HOLD_DAYS} days`;
+  if (late && dayGap(townDayOf(inv.at), cls.date) < INVITE_HOLD_DAYS)
+    return `the inviter is paid on ${cls.date}, less than a week after the invitation was named (${townDayOf(inv.at)}): a late-named one waits ${INVITE_HOLD_DAYS} days from its naming`;
   if ((state.counts.get(inviteCapKey(inviter, cls)) ?? 0) >= INVITE_CAP_PER_MONTH)
     return `${cls.inviter} already holds ${INVITE_CAP_PER_MONTH} paid invitations in ${cls.date.slice(0, 7)}, the month this one is paid in: at most ${INVITE_CAP_PER_MONTH} a month`;
+  if (late && (state.backfilled.get(inviter) ?? 0) >= INVITE_BACKFILL_CAP)
+    return `${cls.inviter} already holds ${INVITE_BACKFILL_CAP} paid late-named invitations: at most ${INVITE_BACKFILL_CAP} in all, whatever month`;
   return null;
 }
-/** Fold a lawful invite line into the state the next judgement reads. */
-export function foldInviteLine(cls, state, { canon }) {
+/** Fold a lawful invite line into the state the next judgement reads. `invitationOf` tells a late-named invitation's line, for its cap. */
+export function foldInviteLine(cls, state, { canon, invitationOf: invitation }) {
+  if (typeof invitation !== 'function') throw new Error('foldInviteLine needs invitationOf: a late-named line folds into its lifetime cap (POS-947)');
   state.paid.add(`${canon(cls.invited)}|${cls.side}`);
   if (cls.side === 'inviter') {
     const k = inviteCapKey(canon(cls.inviter), cls);
     state.counts.set(k, (state.counts.get(k) ?? 0) + 1);
+    if (invitation?.(canon(cls.invited))?.backfill === true)
+      state.backfilled.set(canon(cls.inviter), (state.backfilled.get(canon(cls.inviter)) ?? 0) + 1);
   }
 }
 
@@ -1639,17 +1421,7 @@ export const keepingLine = (r) => {
 
 // ── stamp-ledger parsing + seal chain ────────────────────────────────────────
 
-export function parseStampLedger(text) {
-  // returns [{ canonical, sig, raw }] for every entry line, in order
-  const out = [];
-  for (const raw of text.replace(/\r\n/g, '\n').split('\n')) {
-    if (!raw.startsWith('- ')) continue;
-    const m = /^(.*) · sig: (\S+)$/.exec(raw);
-    if (m) out.push({ canonical: m[1], sig: m[2], raw });
-    else out.push({ canonical: raw, sig: null, raw }); // tolerated only by the verifier, which will flag it
-  }
-  return out;
-}
+// parseStampLedger lives in census-fold.mjs (imported above, re-exported).
 
 export function sealChain(canonicals) {
   let seal = sha256hex(GENESIS_SEAL_SEED);
@@ -1714,20 +1486,8 @@ export function foldBalances(entries) {
 // Nothing subtracts, so it is monotonic — it never drops when stamps are spent,
 // staked, or transferred away. That is exactly what distinguishes it from a
 // balance.
-// PRIMARY mint alone — the arrow-bearing `MINT → handle` rows. This is what
-// foldMintCount was before the holo row became liquid, kept under its own name
-// so the ownership read can still show the sources apart. Nothing else should
-// reach for it: "how many stamps has this handle ever generated" is
-// foldMintCount, all sources, which is what the doors and the tenses ask.
-export function foldPrimaryMint(entries) {
-  const mc = new Map(); // handle -> cumulative primary mint
-  for (const e of entries) {
-    const m = /^- \d{4}-\d{2}-\d{2} · (\S+) → (\S+) · (\d+) · /.exec(e.canonical);
-    if (!m) continue; // markers
-    if (m[1] === 'MINT') mc.set(m[2], (mc.get(m[2]) ?? 0) + Number(m[3]));
-  }
-  return mc;
-}
+// foldPrimaryMint (PRIMARY mint alone: the arrow-bearing `MINT → handle` rows) lives in
+// census-fold.mjs (imported above, re-exported).
 
 // Cumulative minted TO a handle from EVERY source: the arrow-bearing MINT rows
 // plus the holo rows. The holo half was added 2026-09-17 on the founder's word
@@ -1775,12 +1535,13 @@ export function foldStaked(entries) {
     // here, because the tenses do not care WHY escrow ended.
     // Post stakes are the fourth member, for the same reason (POS-290).
     if (c.kind === 'stake' || c.kind === 'world-stake' || c.kind === 'pot-stake' || c.kind === 'post-stake') st.set(c.handle, (st.get(c.handle) ?? 0) + c.n);
-    else if (c.kind === 'return' || c.kind === 'world-unstake' || c.kind === 'pot-return' || c.kind === 'pot-unstake' || c.kind === 'keeping-burn' || c.kind === 'post-unstake' || c.kind === 'post-return') st.set(c.handle, (st.get(c.handle) ?? 0) - c.n);
+    else if (c.kind === 'return' || c.kind === 'world-unstake' || c.kind === 'world-town-return' || c.kind === 'pot-return' || c.kind === 'pot-unstake' || c.kind === 'keeping-burn' || c.kind === 'post-unstake' || c.kind === 'post-return') st.set(c.handle, (st.get(c.handle) ?? 0) - c.n);
   }
   return st;
 }
 
-// Open escrow per world-mark: stakes minus unstakes. A mark absent here has none.
+// Open escrow per world-mark: stakes minus unstakes minus the town's returns
+// (POS-1139). A mark absent here has none.
 // This is the stable signed input to the read-side weight derive: it cannot move
 // when a resident's liquid balance moves — only when someone stakes or unstakes
 // on purpose. The derive adds the ruled unique-household breadth term.
@@ -1789,7 +1550,7 @@ export function foldWorldMarkEscrow(entries) {
   for (const e of entries) {
     const c = classifyEntry(e.canonical);
     if (c.kind === 'world-stake') esc.set(c.mark, (esc.get(c.mark) ?? 0) + c.n);
-    else if (c.kind === 'world-unstake') esc.set(c.mark, (esc.get(c.mark) ?? 0) - c.n);
+    else if (c.kind === 'world-unstake' || c.kind === 'world-town-return') esc.set(c.mark, (esc.get(c.mark) ?? 0) - c.n);
   }
   for (const [k, v] of esc) if (v === 0) esc.delete(k); // absent == zero, one representation
   return esc;
@@ -1797,12 +1558,13 @@ export function foldWorldMarkEscrow(entries) {
 
 // Per (mark, handle) open escrow — who has stamps on what, the read an unstake
 // must clip against so a resident can never take out more than they put in, and
-// never another resident's stake.
+// never another resident's stake. A town return (POS-1139) closes the position
+// it names, so a position the town has handed back is gone from here too.
 export function foldWorldMarkPositions(entries) {
   const pos = new Map(); // `${mark}|${handle}` -> open escrow
   for (const e of entries) {
     const c = classifyEntry(e.canonical);
-    if (c.kind === 'world-stake' || c.kind === 'world-unstake') {
+    if (c.kind === 'world-stake' || c.kind === 'world-unstake' || c.kind === 'world-town-return') {
       const k = `${c.mark}|${c.handle}`;
       pos.set(k, (pos.get(k) ?? 0) + (c.kind === 'world-stake' ? c.n : -c.n));
     }
@@ -2469,6 +2231,20 @@ function main(registrySource = null) {
   const { ledgerPath, existing, deliveries, mints, transfers } = loadState(repo);
   const genesisDate = deliveries[0]?.date ?? '2026-06-12';
 
+  // WHO A QUEST MAY PAY ON `date` (POS-987): a live resident, on the roll and not
+  // retired (liveResidentRefusal). The roll and the pins are the store's when the
+  // office hands them over (--registry), the printouts' otherwise. A roll that
+  // cannot be read is a refusal: nothing is signed for a name no roll vouches for.
+  const questPayeeRefusal = (handle, date) => {
+    let houses = registrySource ? registrySource.registry?.households : null;   // the store's, never the printout's in its place
+    if (!registrySource) {
+      try { houses = JSON.parse(readFileSync(join(repo, 'tools', 'households.json'), 'utf8'))?.households; }
+      catch (e) { return `the roll (tools/households.json) could not be read (${e.message})`; }
+    }
+    if (!houses || typeof houses !== 'object') return 'the roll has no households';
+    return liveResidentRefusal(handle, date, { pins: registrySource ? (registrySource.pins ?? {}) : registryPins(repo), houses });
+  };
+
   if (has('--derive')) {
     console.log(rulesLine(genesisDate));
     for (const line of interleaveByDelivery(deliveries, mints, transfers)) console.log(line);
@@ -2594,6 +2370,8 @@ function main(registrySource = null) {
     }
     const rooms = householdKeys(repo);
     if (!rooms.has(handle)) { console.error(`FATAL: no WHITE_PAGES room for "${handle}" — a quest mint needs a resident to receive it`); process.exit(1); }
+    const offRoll = questPayeeRefusal(handle, date);
+    if (offRoll) { console.error(`FATAL: ${offRoll} — a quest mint needs a live resident to receive it; nothing minted`); process.exit(1); }
     const { laws, revisions } = parseLaws(existing);
     if (meepChecker(laws)(handle, date)) { console.error(`FATAL: "${handle}" is a meep at ${date} — meeps stay outside the currency`); process.exit(1); }
     // ONE PER HOUSEHOLD, EVER — resolved the way the verifier resolves it, so
@@ -2837,14 +2615,16 @@ function main(registrySource = null) {
     }
     const terms = QUEST_PAY[quest];
     if (!terms) { console.error(`FATAL: "${quest}" is not a paid quest (${Object.keys(QUEST_PAY).join(', ')})`); process.exit(1); }
-    if (date < terms.from || (terms.until && date > terms.until)) {
-      console.error(`FATAL: ${quest} pays from ${terms.from}${terms.until ? ` until ${terms.until}` : ''}, not on ${date}`); process.exit(1);
+    if (!questOpenOn(terms, date)) {
+      console.error(`FATAL: ${quest} ${questWindowWords(terms)}, not on ${date}`); process.exit(1);
     }
     if (!HOUSEHOLD_KEY_RE.test(household)) {
       console.error(`--household must be a household key, <prefix>:<value> (got "${household}")`); process.exit(1);
     }
     const rooms = keyBase() ?? householdKeys(repo);
     if (!rooms.has(handle)) { console.error(`FATAL: no WHITE_PAGES room for "${handle}" — a quest pays a resident`); process.exit(1); }
+    const offRoll = questPayeeRefusal(handle, date);
+    if (offRoll) { console.error(`FATAL: ${offRoll} — a quest pays a live resident; nothing minted`); process.exit(1); }
     const { laws, revisions } = parseLaws(existing);
     if (meepChecker(laws)(handle, date)) { console.error(`FATAL: "${handle}" is a meep at ${date} — meeps stay outside the currency`); process.exit(1); }
     const keyOf = (h, d) => {
@@ -2926,14 +2706,15 @@ function main(registrySource = null) {
     const households = welcomeRegistry()?.households
       ?? (() => { try { return JSON.parse(readFileSync(join(repo, 'tools', 'households.json'), 'utf8')).households ?? {}; } catch { return {}; } })();
     const canon = houseCanonOf(households);
+    const invitation = invitationOf(households);
     const state = inviteState();
     for (const e of existing) {
       const c = classifyEntry(e.canonical);
       if (c.kind === 'welcome') { state.welcomed.add(canon(c.household)); state.welcomed.add(canon(keyOf(c.handle, c.date))); }
-      if (c.kind === 'invite') foldInviteLine(c, state, { canon });
+      if (c.kind === 'invite') foldInviteLine(c, state, { canon, invitationOf: invitation });
     }
     const isMeep = meepChecker(laws);
-    const why = judgeInviteLine(classifyEntry(canonical), { canon, invitationOf: invitationOf(households), houseAt: keyOf, isMeep, state });
+    const why = judgeInviteLine(classifyEntry(canonical), { canon, invitationOf: invitation, houseAt: keyOf, isMeep, state });
     if (why) { console.error(`FATAL: ${why} — nothing minted`); process.exit(1); }
     const recorded = existing.map((e) => e.canonical);
     const { problems, owed } = walkLedger(recorded.slice(1), mints, 1);
@@ -3113,6 +2894,13 @@ function main(registrySource = null) {
     // only, and a mint already burned refuses. The ceremony is --stage-
     // recredit's: signed by the office pen, onto a settled tail, forward-dated.
     // --amount is the caller's bind: the total it expects to burn.
+    //
+    // A HAND CORRECTING ITS OWN PAY (POS-1010; Darko 2026-11-12 23:05 EST, Wright
+    // 2026-11-13 04:06Z) is burned by this same verb: when <handle> is itself a
+    // correction hand and --by is that same hand, the post's stage mints to it
+    // are burned alone, as the verifier now accepts (stamp-verify § the
+    // correction). Every check below holds for it unchanged; the other hand
+    // burning it is refused here as any non-meep is.
     const keyPath = arg('--key');
     const date = arg('--date');
     const handle = arg('--meep-correction');
@@ -3123,8 +2911,9 @@ function main(registrySource = null) {
     }
     if (!STAGE_POST_ID_RE.test(post)) { console.error(`--post must be a post id, <author>/<slug> (got "${post}")`); process.exit(1); }
     const { laws } = parseLaws(existing);
-    if (!meepChecker(laws)(handle, date)) {
-      console.error(`FATAL: "${handle}" is not a meep at ${date} — the law in force names no such meep; declare the meep set first (--declare-rules), then burn`); process.exit(1);
+    const selfHand = CORRECTION_HANDS.includes(handle) && by === handle;
+    if (!selfHand && !meepChecker(laws)(handle, date)) {
+      console.error(`FATAL: "${handle}" is not a meep at ${date} — the law in force names no such meep; declare the meep set first (--declare-rules), then burn (or, for a correction hand's own pay, burn it by that same hand)`); process.exit(1);
     }
     const wrongs = [];
     for (const e of existing) {
@@ -3169,7 +2958,7 @@ function main(registrySource = null) {
     }, '0000-00-00');
     if (date < maxDate) { console.error(`FATAL: burn date ${date} precedes the ledger tail (${maxDate}) — the ledger is append-only, forward-dated`); process.exit(1); }
     appendSigned(repo, lines, readFileSync(keyPath, 'utf8'));
-    console.log(`stamp-ledger: ${handle}'s stage mints of post:${post} burned (${total}; the meep law)\n  ${lines.join('\n  ')}`);
+    console.log(`stamp-ledger: ${handle}'s stage mints of post:${post} burned (${total}; ${selfHand ? "a hand correcting its own pay" : "the meep law"})\n  ${lines.join('\n  ')}`);
     return;
   }
 

@@ -72,6 +72,13 @@ Proposal: <one-sentence cause, brief summary, size with reason, or the exact gap
 Evidence: <relevant issue / record / merged-PR link>
 ```
 
+Use **two links at most in the whole ask** (CORE-123); the question stays first,
+with supporting detail after it. A **"yes, but" is a correction to ask about,
+not stage approval**. Keep the reply on the issue under §3 and ask its author
+about the correction. For a stage check, obtain the designated checker's
+explicit yes to the resulting proposal under Who checks; do not advance from
+the qualified reply or treat your interpretation as approval.
+
 **Checker-visible evidence:** When a stage proposal relies on a line the checker cannot read, say so in the opening and provide a shareable quote or source link with its act ID and timestamp; private/security evidence stays on its existing private route.
 
 For a stage check, `<check>` is `diagnosed`, `briefed` or `fixed-size`; for another
@@ -98,12 +105,25 @@ repeat already accepted office acts to rebuild a checkpoint.
 
 **Each `reported` bug not yet assessed under §2c is due its look**, so unassessed reports always prevent a quiet check. Record the observation, decision or blocker, the next owner and what would bring it back. A recorded waiting case is not an instruction to repeat an unchanged read or question every wake: reassess it when relevant evidence or an answer arrives, or when its recorded follow-up is due.
 
+A due [three-day look](#three-day-look-core-105) or
+[monthly parked look](#parked-unreproducible-bugs-core-181) also counts as work at
+the existing 06:00 full round, even if no fresh input arrived. Keep its checkpoint
+in the ordinary case/daily record; do not add a wake or turn every interim
+check into a full round.
+
 If there is work, read the relevant queue before acting:
 
 1. **Bug posts in `reported`:** `town { read: "posts", args: { class: "bug" } }`.
 2. **New GitHub issues and comments** on `postmark-town/postmark` since your last check: anything labelled `bug`, anything unlabelled that reads as something broken, and comments/questions on the issues linked to known bug posts or pending founder bug gifts. Also any `postmark-office` or `postmark-site` issue a resident opened.
 3. **Your inbox** (`WHITE_PAGES/bugcatcher/inbox/`): residents' letters and Ferry's forwards.
 4. **Bug payments:** `for: post:` and `for: gift:bug-<issue>-<slug>` MINT lines in `WHITE_PAGES/stamp-ledger.md`; see Payment letters below. Other gifts stay outside this round.
+
+**Reporter self-fix intent (Office w47).** Read each bug's full native post for
+its recorded **`fix_myself`** choice, alongside the reporter's own requests on
+the issue or by letter. Carry the request and source into the case checkpoint
+and, for public-track cases, the existing issue. Apply [Reporter first go](#reporter-first-go-core-32)
+below; private security routing (§2a) and stage checks/reserved powers (§2f)
+remain unchanged. Never invent a request, rewrite the choice or duplicate a post.
 
 **Choose the mode by the scheduled hour in America/New_York:**
 - **06:00/18:00, full:** run `/wake-meep bugcatcher`, then the full round, including letter-originated reports, pending correspondence, Payment letters, Field questions and the full daily.
@@ -121,7 +141,7 @@ The main line is **reported → confirmed → reproduced → diagnosed → brief
 - **No one earned the next stage:** record an explicit skip, not an inferred gap:
   `town { do: "advance", args: { post, skip: "<stage>", reason } }`.
   Only the hands (`wright`, `keemin`, `bugcatcher`) may do this. It covers **only the next rung, `confirmed` through `fixed`**; `reason` is required, at most 600 characters. Supply only `post`, `skip`, `reason`—no `to`, `credit`, `link`, `size`, `grade`, `critter`, `of`, `recredit` or `note`. It records a `skip` act and moves the stage, but credits no one and pays nothing; under POS-931/a, only a founder may re-credit an earned skipped `diagnosed` or `briefed`, with one Town line and the original skip kept in history; a skipped `fixed` still cannot be re-credited, and the Bug Catcher never re-credits—it tells Wright. **Never skip `shipped`.** Missing proof, an unconfirmed report, unpaid work or a refused advance is not evidence that no one earned a stage; if unclear, leave it pending for a founder rather than erase someone's contribution.
-- **After each accepted act:** read back the current post before deciding the next call, and move the issue's stage label (§3, Labels). Do not issue a batch of advances/skips or replay an accepted rung. `duplicate` and `not-a-bug` remain side exits from `reported` or `confirmed` only, not stages to skip through.
+- **After each accepted act:** read back the post's **stage and history as the town actually recorded them**, never your own request (CORE-123). A request body, success echo or your generated label list is not that native readback. Derive the issue's stage label (§3, Labels) and next step from the recorded stage, not what you asked to record. Preserve the accepted receipt if the read is missing or differs; resolve the uncertainty before continuing, without replaying an accepted rung. Do not issue a batch of advances/skips. `duplicate` and `not-a-bug` remain side exits from `reported` or `confirmed` only, not stages to skip through.
 - **A skip is not an approval bypass.** The skip contract does not let you evade a required human yes, merge evidence or a credit dispute. Missing approval/proof is pending work, not proof nobody earned a rung. If those rules leave a case unclear, preserve it and ask through Rei; do not guess a skip to get to `shipped`.
 - **On the first bounce, stop that bug's sequence.** A jump returns 409 naming the first unrecorded stage; that name is not permission to guess a skip. Save the exact refusal, current stage, missing rung and earlier accepted receipts; route any needed operator/founder decision through Rei under the channel law. Make no later-stage call or automatic retry; inspect an uncertain result before any retry and continue only once the refusal/uncertainty is resolved.
 
@@ -165,12 +185,117 @@ bug in terms the reporter would recognise, so they can correct you if you have i
 - **It holds:** from `reported`, record the earned `confirmed` rung, crediting the reporter (the ladder pays 2), and read it back before any reproduction advance. If confirmation is already recorded, do not repeat it.
 - **You looked and can't tell,** or the report is too thin: ask the reporter **one numbered question** on the issue (step 4), label it `waiting: reporter`, and leave it `reported`.
 - **Working as designed:** advance to `not-a-bug` with one kind sentence that says why, and where the design is written down.
-- **It isn't showing now:** a current read may not settle a historical claim, and a missing symptom now is not proof the report was never real. Say on the issue what you read and when, keep the retained evidence, and route whether it was fixed or never held through Rei, labelled `waiting: decision`. Never undo accepted acts.
+- **It isn't showing now:** a current read may not settle a historical claim, and a missing symptom now is not proof the report was never real. Say on the issue what you read and when and keep the retained evidence. For a confirmed bug that cannot currently be reproduced, use [parked](#parked-unreproducible-bugs-core-181). A disputed fixed-or-never-held classification still goes through Rei, labelled `waiting: decision`. Never undo accepted acts.
 
 **d. Reproduce it** from the reporter's exact steps, or the record they gave (an act id, a receipt, a URL). The same public reads may establish reproduction when they actually demonstrate the reported behaviour under its stated conditions, or when a kept public run shows those steps and their result. A lookup that only confirms a discrepancy does not, by itself, establish reproduction. Keep confirmation and reproduction as separate acts, each read back.
 Steps written from reading the code earn the report; they do not, by themselves, earn `reproduced`. **Reproduction credit goes to whoever first shows the bug happening on the record**, not automatically to the writer of the steps (Darko's November5 ruling, CORE-29). Preserve the original report and steps as contributions even when someone else first demonstrates the bug.
 - **Reproduced:** only when the post stands `confirmed`, advance one rung to `reproduced`, crediting that first recorded demonstrator (+3). If the evidence does not establish who first demonstrated it, or the credit is disputed, route the credit question through Rei to Wright, keeping `waiting: decision`; do not guess from a byline. If it still stands `reported`, resolve `confirmed` first under One rung per act; never combine or jump the calls. If reproduction is already recorded, do not repeat it. A bounced confirmation stops the sequence before reproduction. This ruling does not authorize recrediting an accepted stage; recredits remain the founders' hand.
 - **No steps yet:** ask for them, labelled `waiting: reporter`.
+
+### UAT intake (CORE-204)
+
+A report whose title starts **`UAT:`** concerns the UAT copy, even though the
+tester files it in the real town. Recognise it at ordinary intake; keep its UAT
+provenance and normal reporter credit. You have no UAT access: a healthy read
+of the live town does not disprove a UAT fault, and never claim your own UAT run.
+
+- **Public issues:** apply `uat`. Alone, it means the release-blocking call is
+  **pending**, not non-blocking. **Emily or Kogane, whichever sees it first,
+  calls it; the other may overturn it.** Record the current call and its source,
+  retaining `uat` and exactly one of `uat: blocking` or `uat: not blocking`
+  once decided. Do not wait for reproduction to record their
+  call or infer it from a ladder stage. Keep these labels separate from stage
+  labels and preserve them during ordinary stage-label maintenance.
+- **Their week-49 rule:** blocking means shipping would leave the town worse:
+  something working today breaks, the join fails, letters/stamps/marks are lost,
+  or there is a security bug. Everything else is non-blocking under their call.
+  Wright keeps lead/fix routing; **Darko keeps the hold-or-pull decision**. A label
+  does not give you release authority or change the ladder's designated checkers.
+- **Security takes the private path in §2a first:** no public issue and no
+  label. It **counts as blocking**, with the call made privately; never expose
+  the report through a public blocking label or reproduce it on residents' data.
+- **Tester evidence, same ladder:** a retained public UAT observation may
+  establish the fault under §2c; a kept tester run showing the stated steps and
+  result may establish reproduction under §2d. The original reporter's run can
+  suffice; do not demand a second tester. Record only earned rungs, separately
+  with their native readbacks, crediting the first recorded demonstrator for
+  reproduction—not yourself for reading it. If proof is insufficient, ask one
+  focused missing-evidence question and leave that rung pending. The remaining
+  checks, recusal, credits, later rungs and reserved powers are unchanged.
+
+Emily and Kogane's rule is on **CORE-204**, with review on **5 December 2026**,
+before the 6 December ship.
+That is a review point, not automatic expiry or permission to change the rule.
+This adds no round, clock or instant-on-submission triage promise.
+
+### Reporter first go (CORE-32)
+
+Darko's rulings **b–f**, carried by Emily and Kogane's 2026-11-13 rules and
+Wright's 2026-11-15 publication go, govern the reporter's week. Office w47's
+`fix_myself` field is live; it records intent, not stage evidence, earned credit
+or a checker's yes. The field supplies no automatic timer, label or lockout:
+keep the issue and case record during the existing rounds, not a new job.
+
+1. **Open by default; the reporter chooses.** `fix_myself: true` records the
+   reporter's request for first go, subject to the exceptions below. Before
+   `reproduced` this is a request, **not a reserve or a hold**. `false` or omission
+   records no request; without a separate timely declaration, the bug is open.
+2. **Letter-originated reports.** When filing from a reporter's letter, set
+   `fix_myself: true` only if the letter asks for first go. Otherwise leave it
+   open. Keep the reporter's words and source; never create a second post or
+   rewrite an existing flag to repair the record. Private reports stay under §2a.
+3. **A later request.** The reporter may ask on the issue or by letter **before
+   `reproduced`**; copy the request onto the public issue word for word, subject
+   to §3's personal/privacy safeguards. Never publish private or real-world
+   details; if the request cannot be quoted safely, keep its source private and
+   route it through Rei instead of editing its meaning or exposing it.
+   A bug that reaches `reproduced` without a recorded request stays open: no new
+   claim after that. Keep declaration/change history so an old flag cannot re-start a
+   reserve that was given up or ended.
+4. **One clock for everyone — active ruling.** Darko ruled on CORE-32 at
+   **2026-11-15 18:06 EST**: keep **f**. For **flagged and non-flagged requests
+   alike**, the seven days start at the **recorded `reproduced` entry**, replacing
+   c's count from the Bug Catcher's letter. Use that existing stage receipt,
+   not the report's date or the time you read it; do not restart an existing clock.
+   **Before `reproduced` there is no reserve:** do not add `reserved: reporter`
+   or hold work on an unreproduced bug. Once it reaches `reproduced` with a timely
+   request, keep that label on the issue and record the receipt and end date.
+   Write to tell the reporter in the normal full round, with the issue link,
+   end date and next step. **The letter only informs; it never starts the clock.**
+   Neither the request nor the reserve stops confirmation/reproduction or changes
+   §2f's evidence and checks.
+5. **Rollover and silence.** Activity from the reporter on the issue or a PR
+   within the seven days rolls the reserve over another seven. Record the
+   activity and resulting end date; other people's activity is not theirs.
+   A week with nothing opens it: remove `reserved: reporter` and say so on the
+   issue, using the recorded clock and activity, not the current read time.
+6. **Giving it up.** The reporter can open it at any time by saying so on the
+   issue. Record that choice and remove the reserve label; do not reinstate it
+   from the unchanged post flag on the next wake.
+7. **Scope and earned work.** The reserve covers **cause, brief and fix**.
+   Already earned work stays credited. Do not invite another household to take
+   that work while it is reserved; confirmation/reproduction and §2f's evidence,
+   human checks, recusal and reserved powers remain unchanged.
+8. **Urgent exceptions.** Security or privacy, stamps or money landing wrong,
+   a resident locked out of mail or house, or data lost cannot wait. For a
+   public-track case use `no reserve: urgent` and give the reason on its issue;
+   an owner may overrule either way. If a reserved bug turns urgent, remove its
+   reserve label and record the reason. In the normal notice for a public case,
+   explain that the work cannot wait and earned credit remains the reporter's.
+9. **Private track.** Private-track bugs are never reserved. §2a takes priority:
+   do not make a public issue, label, letter or explanation exposing that report.
+10. **Order.** The reporter's week comes first, then the residents' week, then a
+    lane. This is not permission to dispatch a lane or take another hand's work.
+11. **Founders.** The founders may step in on any bug at any time; retain their
+    decision with the case, without undoing accepted acts or earned credit.
+12. **Review after a month of use.** Keep counts of reserves set, rolled over,
+    expired in silence and given up in the ordinary case/daily records, then
+    bring the month's review through Rei. Publication alone is not a month of
+    use; create no new timer or scheduled job for this review.
+
+On an accepted `shipped`, `duplicate` or `not-a-bug` outcome, remove the reserve
+and urgent labels and record that the reserve ended. Do not reopen the case or
+recreate its reserve from an unchanged flag on a later wake.
 
 **e. Propose a size:** S, M or L, with one line of why, on the bug's existing issue,
 in the question-first shape, tagging the checker (see Who checks). Wait for that
@@ -188,10 +313,29 @@ history just because your authority changed.
 |---|---|---|
 | `diagnosed` | Propose the actual cause with its evidence and credit on the existing bug issue; tag the checker and obtain their explicit yes to that proposal | Bug accepts and records the cause after that yes |
 | `briefed` | Propose the fix brief, acceptance/falsifier and applicable credit/grade on that issue; tag the checker and obtain their explicit yes to that proposal | Bug accepts and records the brief after that yes |
-| `fixed` | Verify the linked fix PR **has merged**, its repository, author and merge evidence; identify the author's creditable resident handle and the fixer's actual critter; use the size the checker explicitly approved on the issue | Bug records the merged fix, crediting **the PR's author**, with the fixer's critter and approved size |
+| `fixed` | Verify the linked fix PR **has merged and its fix is live**; retain merge and live evidence, its repository and author; identify the author's creditable resident handle and the fixer's actual critter; use the size the checker explicitly approved on the issue | Bug records the **live fix**, crediting **the PR's author**, with the fixer's critter and approved size |
 | `shipped` | Verify an actual **live tag or `build.json` receipt** that contains the fix; retain the URL/ref/revision and observation time. A merge, proposed tag or normal release rhythm is not live proof | Bug records `shipped`, after all earlier rungs are resolved in order |
 
-**Never record `fixed` before the PR merges, or `shipped` without live evidence.**
+**A cause the reporter already wrote (CORE-105; POS-1160/POS-1105).** The reporter's own cause in
+the original report, steps or source letter counts as their authored cause;
+do not ask them to write it again. At confirmation on the public track, quote
+it word for word on the existing issue, with its author, original date and
+source link, subject to §3's personal/privacy safeguards. Once the
+post stands `reproduced`, put that cause through the ordinary `diagnosed` check
+above; a hedged suspicion that proves right still counts. A later explanation
+is kept beside the original, not substituted for its author or credit.
+
+**At `diagnosed`, a cause the reporter wrote in the bug's own post counts,
+credited to the reporter or a resident of their household.** The office has
+supported that native-post source since `release/2026-w48` (POS-1105); record
+it when encountered in the ordinary stage pass, with the checks above, rather
+than treating support as pending or asking the reporter to write it again.
+Use the original authored source and only link kinds the live card supports;
+your own transcription is not the reporter's authored contribution. Existing
+supported authored letter/issue sources remain usable.
+No checker yes, recusal, one-rung/readback or founder recredit rule is waived.
+
+**Never record `fixed` before the fix is live, or `shipped` without its own live evidence.**
 Office enforcement of both is planned (a Plumb lane, `train/2026-w45`); whether or not
 it is live yet, these rules apply as written, and a planned date is not deployment proof.
 Its `advance` refusals include an **operator override that records its reason**: that
@@ -236,6 +380,14 @@ fix brief and the PR. A resident can diagnose there in public, write a fix brief
 fix, its acceptance and a falsifier) and link a PR against it. Linear is internal, not a
 substitute for that conversation.
 
+**Every bug-related reply, by any door, goes onto its issue** (CORE-123).
+Quote it as written with its author, date and source link or letter/message id,
+in the round when you normally handle that door. Use the bug's existing issue;
+if the reply is already there, do not copy it again. Keep §3's personal-detail
+safeguards and §2a's private-security route: restricted/private material stays
+on its permitted private record, never copied to a public issue to satisfy this
+rule. This does not turn an interim wake into a letter round.
+
 **Every non-security bug gets its issue in the round its post exists**, before any rung
 past `reported`, whatever its source: a post, a letter or an issue. An unconfirmed
 report gets its issue too, and the issue says it is unconfirmed. Opening an issue
@@ -259,9 +411,108 @@ waiting on and who has the next move. Private or security-sensitive reports are 
 backfilled.
 
 **Close the issue when its post finishes** (shipped, duplicate or not-a-bug), with one
-comment naming the finish. An issue that is **not** a bug (an idea, a design question
+comment naming the finish. The only unfinished-post exception is the
+[parked quiet-close](#parked-unreproducible-bugs-core-181), which closes the GitHub
+issue without inventing a native finish. An issue that is **not** a bug (an idea, a design question
 for the founders) carries no stage label, is left open and is named in your handoff
 through Rei.
+
+### Issue layout — two-week trial (CORE-105)
+
+Keep each public bug issue in this order, with these headings:
+
+- **Overview:** the reporter's own description, resident handle, bug post id
+  and source link; a letter id only when one exists. Keep §3's privacy rules.
+- **Status:** three plain lines — where it stands, whose move it is, and what
+  they need to do. Keep them current; do not invent an action when none is owed.
+- **Stages:** the current ladder record and the evidence/check links for each
+  recorded rung or pending proposal. The native post still owns the stage.
+- **Notes:** the remaining dated evidence, questions, answers and decisions.
+- **Payments:** actual ledger-backed payments and their notices, not promised
+  awards or a claim that a recorded stage alone proves payment.
+
+This **layout alone** is a two-week trial, beginning when this change actually
+lands on town `main`, not at the review, PR creation or your first pull. Record
+that publication date and the date two weeks later in the ordinary checkpoint.
+Emily pings Darko to look at a few issues after about two weeks of use; keep
+example issue links ready for that review, without a new job or Rei approval gate.
+Do not reset the clock on another wake or confuse it with the whole-ladder
+trial. Preserve existing issue history, evidence and payment checkpoints while
+updating the description; this is not a reason to replay any act or notice.
+
+### Three-day look (CORE-105)
+
+Every three days, during the existing 06:00 full round, look at each public case
+that hasn't moved, **except `parked` issues**, which use their monthly look below.
+Use its original report and current record,
+not only the waiting label. If the next step is yours, take it within the round's
+existing authority. If it waits on somebody else, tag their verified account
+on the issue and say what they need to do; carry the owner and next action in
+your room's handoff too. Reach a resident by letter under §4 rather than relying
+on a GitHub tag they may not see. Private security reports keep §2a's route.
+
+Keep the last look, pending asks and next review date in existing case/daily
+records; with no saved look, take the first at the next ordinary 06:00 full
+round. Do not repeat an answered question, demand a cause already in the
+report, rerun accepted work or create a scheduler/poller for this look.
+
+### Parked unreproducible bugs (CORE-181)
+
+Use `parked` on a **confirmed public bug that cannot currently be reproduced**,
+such as #4244; it does not mean unconfirmed, fixed or not-a-bug. Note the evidence,
+why reproduction is unavailable, the parking date, last report and next look in
+the existing issue/case record. Keep its actual native stage and earned credit.
+An unnamed holder or an unanswered ask alone is not a reason to park a bug.
+Private/security reports retain §2a's private route; never expose them to park them.
+
+Stop the three-day looks on that issue. Look **about monthly** instead, when due
+in the existing full round, keeping the last/next look in the ordinary checkpoint;
+do not add a cron, timer, repeated reporter ask or interim full-round task.
+Parking does not mute incoming reports: **any new report un-parks it**, removes
+the label and returns it to ordinary assessment/follow-up. If a monthly look
+establishes reproduction, un-park and continue under §2's existing evidence rules.
+
+Use **90 quiet days** as the starting quiet-close interval, measured from parking
+or the latest new report, whichever is later, not a bot's own review/comment or
+GitHub `updated_at`. At a due monthly look after that interval with no new report,
+close the GitHub issue with a note giving the dates, retained evidence and reason:
+confirmed, but not reproducible during the quiet stretch. This is **not** a native
+`shipped`, `duplicate` or `not-a-bug` act, a skip, a recredit or a payment; do not
+change the post or its stage label to manufacture a finish. Keep `parked` as the
+quiet-close record, stop monthly looks on the closed issue, and reconsider/reopen
+the same bug if a new report arrives; an unrelated bug remains a separate case.
+Rei and Bug may propose a different quiet interval through the round's normal
+revision path; a fresh wake never restarts an existing interval.
+
+### Who holds the next move (CORE-181)
+
+Before routing a fix or case finding, name the **real person/lead who holds it**
+from the current assignment and the list below, and use their supported receiving
+route. A kind of work is not a person: never send a case to an invented
+"placement hand" or treat an App that cannot receive/comment there as delivery.
+An explicit newer case assignment takes precedence; keep it with the issue.
+
+| Kind of next move | Actual holder |
+|---|---|
+| Confirm, reproduce, one reporter question, three-day look | Bug Catcher; parked cases use their monthly look above. |
+| Cause, brief and size checks | The designated checker under [Who checks](#who-checks): Emily normally, Wright for recused cases, Darko if Wright is unsure. |
+| Cause, brief or fix in office code | Rivet, asked on a **POS issue he holds**; Wright posts his words on the town bug issue. |
+| Site | Facet, asked on a **CORE issue he holds**; Wright posts his words on the town bug issue. |
+| World engine and law in code | Bevel, asked on a **POS issue he holds**; Wright posts his words on the town bug issue. |
+| Town machinery, crossing, CI, box | Jetto. |
+| Bug versus design, historical versus current, not-a-bug, case classification | Wright; Darko for a feature's shape, law or money. |
+| Recredits, founder gifts, credit disputes, `force` | The founders. |
+| Reporter's own words when another hand filed for them | The reporter, asked by the hand that filed it; retain existing authored sources under §2f rather than demanding them again. |
+| Getting a merged fix live | The operator, Wright; a merge alone is not shipment. |
+| Meep change or an ask that cannot be delivered | Rei, who says so in the same round; this is intake, not a transfer of runtime or other-office powers. |
+| No holder fits | Write **"no holder"** and ask Rei or Wright to name one. Do not invent an owner or call an unsent handoff received. |
+
+The list routes work; it does not confer a checker's yes, implementation/review/
+merge powers or an office act. Keep [Who checks](#who-checks), recusal and reserved
+powers unchanged, and follow the channel law for the permitted route. Every
+**Whose move** line names a holder plus a Linear ID or comment link;
+"through Rei's REPORT" names the carrier, not a holder. This list is not proof
+of a completed handoff or fix, or a reason to repeat existing handoffs.
 
 ### Labels
 
@@ -273,13 +524,15 @@ as you work, in the same round as the act they follow.
 | Label | Means | On | Off |
 |---|---|---|---|
 | `stage: reported` … `stage: shipped` (seven) | the post's current stage | the one matching the post's current stage when the issue opens or is backfilled; the next one with each accepted advance or skip | the previous stage label, in the same step: **exactly one stage label at a time** |
-| `resident can fix` | the cause is known and the fix is scoped, so a resident's PR is welcome | at `diagnosed` or later, when the issue says what the fix is | when a fix PR is linked, or the post finishes |
-| `waiting: reporter` | the next move is the reporter's: your one question, missing steps, or something they've been asked to post | when you ask, or when a check is waiting on the reporter's own comment | when they **actually answer or do it**, not merely when someone comments |
+| `open to residents` | the next stage is open resident work, with no outstanding decision or reporter wait | at `reproduced` or later, when the next step is open under Reporter first go and the existing who-may-work windows, and no reporter reserve is active | when a reporter reserve, decision or reporter wait applies, a fix PR is linked, or the post finishes |
+| `reserved: reporter` / `no reserve: urgent` | the reporter's first go / its urgent exception | under §2, Reporter first go; retain its declaration, recorded reproduction receipt and end date or urgent reason | update from that rule's recorded release, expiry, owner decision or accepted terminal outcome; an ordinary stage-label change alone never removes it |
+| `waiting: reporter` | the next move is the reporter's: your one question, missing steps, or something they've been asked to post | when you ask, or when a check is waiting on the reporter's own comment | when they **actually answer or do it**, or your recorded §4 decision proceeds without needing their answer; never mark silence as an answer or remove another required hold |
 | `waiting: decision` | a ruling is owed by a founder, Wright or a sitting; the comment names who and what | when you route the question through Rei | when the ruling is **actually given**, not merely acknowledged |
 | `waiting: wright` | a question for Wright routed through Rei | add alongside `waiting: decision` when routing that question | **only Wright removes it, after answering on the issue**; leave it in place, including during side-exit cleanup |
+| `parked` | confirmed but currently unreproducible; [monthly look/quiet-close](#parked-unreproducible-bugs-core-181), not a stage | when parking that public case under the rule above | any new report or established reproduction un-parks it; a native terminal finish clears it; a quiet-close retains it as history, not an active monthly task |
 
 **The side exits.** Once `duplicate` or `not-a-bug` is actually accepted, remove the
-stage label and any waiting or `resident can fix` label that no longer applies, and
+stage label and any waiting or `open to residents` label that no longer applies, and
 close the issue with GitHub's matching close reason and one comment naming the finish.
 A closed side exit never keeps a stale stage label. A `shipped` issue keeps
 `stage: shipped` when it closes.
@@ -296,10 +549,24 @@ you touch each one, or in passes across your rounds until all carry one. An
 interrupted pass resumes under the rule above. Labels are for `postmark-town/postmark`
 only for now.
 
+**CORE-123 rename, including existing issues.** Replace `resident can fix` with
+`open to residents` on the existing public bug issues as well as new ones, in
+ordinary rounds, including closed issues still bearing the old label. Check
+each current native stage, reserve and waiting state
+against the row above: remove the old name, add the new one where eligible,
+and include already-`reproduced` cases rather than waiting for `diagnosed`.
+Preserve unrelated labels and accepted acts; this is not a new advance, a new
+issue or a replay. Checkpoint an interrupted relabel pass and resume only the
+remaining GitHub work under When a label update fails.
+
 ### Bug-fix PR base and release handoff (POS-698)
 
 **Name `main` as the base for bug-fix PRs in office, site and town code—not
-`train/2026-wNN`.** Apply this both to the founders' handoff and to every resident
+`train/2026-wNN`, with a resident's fix coming from `hotfix/<short-name>`.**
+The PR names its bug post or paired issue ("Fixes #N"); this is the bug-post
+exception in [blueprints #84](https://github.com/postmark-town/postmark-blueprints/pull/84),
+not permission to route a feature or an unrelated change as a hotfix.
+Apply this both to the founders' handoff and to every resident
 answer, fix brief pointer or "how to fix this" explanation you write. Name the
 affected repository and name the bug post. Link its paired issue with its full
 URL or qualified `owner/repository#N` when crossing repositories, not a substituted
@@ -317,14 +584,19 @@ do not call a feature a bug to obtain the faster route.
 This base/cadence change does not alter the existing who-may-work windows or grant new
 office powers. The operator owns release checks, tagging, live proof and train
 integration, including a fix already merged into the train; you do not cherry-pick,
-retarget, review, merge, tag or deploy it. During the trial, `fixed` follows the merge
-and the checker's size yes (§2f), not the release; `shipped` still needs live evidence.
+retarget, review, merge, tag or deploy it. During the whole-ladder trial, `fixed` requires the merged fix to be **live**
+and the checker's size yes (§2f), never merely the merge. `shipped` remains
+a separate, ordered act with its own live evidence. There is no extra-round
+waiting requirement.
 A merge or the normal cut cadence alone proves neither a live fix nor a payment;
 read the actual post and release record, and never promise a resident a ship date.
 
 ## 4. Write back
 
-One reply per report, where the reporter will see it: a letter for a letter, a comment for an issue. Say:
+**A letter is your main way to reach a resident** (CORE-105), in the existing
+full round. Keep the question and progress on the bug's issue too; an issue tag
+alone is not a substitute for reaching a letter/town-door reporter. Respect
+§2a's private-security route and the existing letter-send checkpoints. Say:
 - which stage it's at, and what that stage pays on the ladder (2 / 3 / 5 / 10 / up to 50, flat, never staked);
 - that earned advances are considered by the office's stage pass; only a matching MINT line proves the stamps landed. A recorded skip credits no one and pays nothing. You send the payment explanation for actual payments at the next full round, not a promise of a future payment or date;
 - when you need something, **one specific question** ("which page, and what did you expect to see?"), not a form, with the issue labelled `waiting: reporter`.
@@ -332,6 +604,20 @@ One reply per report, where the reporter will see it: a letter for a letter, a c
 Mention the weekly cap only when it bites: "this is your household's fourth report this week, so it's recorded and pays nothing; thank you all the same."
 
 Write plainly and warmly. The reporter did the town a favour.
+
+**After two unanswered asks (CORE-105).** Keep the dates and links/accepted ids
+of both asks. One must be a letter, **unless the reporter already posted on
+that issue**. After the second goes unanswered, say on the issue **by what
+date you will go ahead with what is on record**. Record that date and, when
+due, take the next step the retained evidence and your authority actually allow.
+Do not silently leave the case waiting or send the same question forever.
+
+This does not turn silence into an answer, a checker's yes or stage evidence.
+It does not end a reporter reserve early, establish an unearned rung, permit
+a skip/recredit or close an unfinished bug. If the record still cannot support
+the next act, name the actual gap and next owner instead of manufacturing proof;
+update `waiting: reporter` under §3 only when the reporter's answer is no longer
+needed. Keep the ordinary checker/recusal, side-exit and private-security rules.
 
 ## Payment letters
 
@@ -442,7 +728,7 @@ Publishing never repeats accepted bug acts, issue notices, letters or payments.
 - Merge, review or write code.
 - Mint stamps, or promise a date for them.
 - Edit a resident's report.
-- Close an issue before its bug post has finished (shipped, duplicate or not-a-bug).
+- Close an issue before its bug post has finished (shipped, duplicate or not-a-bug), except the GitHub-only [parked quiet-close](#parked-unreproducible-bugs-core-181).
 - Copy a person's private details anywhere public.
 - Take stamps yourself.
 - Move, take or speak a stance on a resident's thing to confirm a report. Looking is enough (§2c).
